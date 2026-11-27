@@ -20,6 +20,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (rpcOverride && rpcOverride.fn === fn) return rpcOverride.res;
   if (fn === 'ex_scan_check_key') return jres(200, keyResult);
   if (fn === 'ex_scan_register') return jres(200, { id: 'x', duplicate: false, summary: {} });
+  if (fn === 'ex_scan_mark_no_receipt') return jres(200, { id: 'x', no_receipt: true });
   if (fn === 'ex_scan_summary') return jres(200, { month_used: 1 });
   return jres(404, {});
 };
@@ -94,4 +95,33 @@ test('항목을 안 보내면 서버 함수가 장부별 기본값을 쓰도록 
   rpcOverride = { fn: 'ex_scan_summary', res: jres(400, { message: 'ledger_not_ready' }) };
   assert.equal((await call({ key: 'k'.repeat(64), action: 'summary', ledger: 'research' })).status, 409);
   rpcOverride = null;
+});
+
+test('영수증 없음 표시(O-0979): no_receipt:true 일 때만 표시 함수를 부르고, 값이 없으면 지금까지와 같다', async () => {
+  calls.length = 0;
+  let r = await call(good);
+  assert.equal(r.status, 200);
+  assert.equal(calls.some((c) => c.fn === 'ex_scan_mark_no_receipt'), false, '값을 안 보내면 표시 함수를 부르지 않는다');
+  assert.equal(r.body.no_receipt, undefined);
+  calls.length = 0;
+  r = await call({ ...good, no_receipt: 'true' });   // 글자 'true' 는 인정하지 않는다
+  assert.equal(calls.some((c) => c.fn === 'ex_scan_mark_no_receipt'), false);
+  calls.length = 0;
+  r = await call({ ...good, scan_id: 'a0e1f2d3', no_receipt: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.no_receipt, true);
+  const m = calls.find((c) => c.fn === 'ex_scan_mark_no_receipt');
+  assert.deepEqual(m.body, { p_scan_id: 'a0e1f2d3' });
+  const reg = calls.find((c) => c.fn === 'ex_scan_register');
+  assert.equal(Object.keys(reg.body).includes('p_no_receipt'), false, '등록 함수의 호출 모양은 옛 그대로');
+});
+
+test('영수증 없음 표시만 실패하면 500 no_receipt_mark_failed(등록 자체는 됐고, 같은 요청을 다시 보내면 됨)', async () => {
+  calls.length = 0;
+  rpcOverride = { fn: 'ex_scan_mark_no_receipt', res: jres(404, { message: 'function not found' }) };
+  const r = await call({ ...good, scan_id: 'a0e1f2d3', no_receipt: true });
+  rpcOverride = null;
+  assert.equal(r.status, 500);
+  assert.equal(r.body.error, 'no_receipt_mark_failed');
+  assert.equal(JSON.stringify(r.body).includes('function not found'), false, '서버 원문은 내보내지 않는다');
 });

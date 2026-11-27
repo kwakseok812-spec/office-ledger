@@ -1,6 +1,5 @@
 """O-0979 「영수증 스캔」 표시 시험(Playwright, 가짜 서버 ?mock=1, 가짜 값만 사용).
-확인하는 것: (1) 손으로 등록한 건은 저장 값이 manual 이고 목록에 「영수증 스캔」이 붙지 않는다.
-             (2) 「하나 더 입력」으로 이어 등록해도 같다. (3) PC의 영수증 스캔 입구로 들어온 건에만 붙는다.
+확인하는 것: 세 종류의 표시 — 손으로 등록(표시 없음, 「하나 더 입력」 포함) / 영수증 스캔(「영수증 스캔」) / 영수증 없이 말로 지시받아 넣은 건(「사무소 등록」).
 사용: python ui_o0979_badge.py [그림 폴더(없으면 그림 안 남김)]"""
 import sys, os, http.server, socketserver, threading, functools
 from playwright.sync_api import sync_playwright
@@ -58,14 +57,25 @@ with sync_playwright() as p:
         pg.locator('.sheet [data-act="close-sheet"]').first.click(); pg.wait_for_timeout(500)
         check(f'{w}px 손 등록 뒤 목록에 「영수증 스캔」이 없다', pg.locator('.badge').count() == 0, str(pg.evaluate("[...document.querySelectorAll('.badge')].map(e=>e.textContent)")))
         shot(pg, f'manual_{w}.png')
-        # 영수증 스캔 입구로 들어온 건(가짜 서버에서 scan 으로 넣음)에는 붙는다
-        pg.evaluate("""async () => { const s = window.__ex_demo.server; const a = window.__ex.adapter.session; const led = window.__ex.store.curLedger();
-          s.upsert('ex_tx', a.access_token, [{ ledger_id: led.id, tx_date: window.__ex.store.state.tx.find(t => t.summary === '시험 식당 하나').tx_date, category: '식비', meal: '중식', summary: '시험 스캔건', amount: 7700, source: 'scan', scan_id: 'abcdef12', user_id: a.user_id }]);
-          await window.__ex.store.sync(); }""")
-        pg.wait_for_timeout(600)
-        badges = pg.evaluate("[...document.querySelectorAll('.tx-row')].filter(r=>r.querySelector('.badge')).map(r=>r.textContent)")
-        check(f'{w}px 스캔으로 들어온 건에만 표시가 붙는다', len(badges) == 1 and '시험 스캔건' in badges[0], str(len(badges)))
-        shot(pg, f'scan_row_{w}.png')
+        # 영수증 스캔 입구로 들어온 건: 영수증을 읽은 건(값 없음)과 영수증 없이 말로 지시받아 넣은 건(no_receipt:true)
+        r = pg.evaluate("""async () => { const s = window.__ex_demo.server; const d = window.__ex.store.state.tx.find(t => t.summary === '시험 식당 하나').tx_date;
+          const base = { key: 'k'.repeat(64), action: 'register', ledger: 'opex', date: d, category: '식비' };
+          const a = s.scanCall({ ...base, amount: 7700, summary: '시험 스캔건', scan_id: 'abcdef12' });
+          const b = s.scanCall({ ...base, amount: 8800, summary: '시험 말로건', scan_id: 'a0e1f2d3', no_receipt: true });
+          await window.__ex.store.sync(); return [a.status, b.status, b.body.duplicate]; }""")
+        check(f'{w}px 모의 스캔 입구 등록 2건 성공', r[:2] == [200, 200], str(r))
+        rows = pg.evaluate("[...document.querySelectorAll('.tx-row')].map(r=>[r.querySelector('.r-sub b').textContent, [...r.querySelectorAll('.badge')].map(e=>e.textContent)])")
+        got = {k: v for k, v in rows}
+        check(f'{w}px 영수증 스캔 건에는 「영수증 스캔」', got.get('시험 스캔건') == ['영수증 스캔'], str(got.get('시험 스캔건')))
+        check(f'{w}px 말로 등록 건에는 「사무소 등록」(「영수증 스캔」 아님)', got.get('시험 말로건') == ['사무소 등록'], str(got.get('시험 말로건')))
+        check(f'{w}px 손 등록 건에는 표시 없음', got.get('시험 식당 하나') == [] and got.get('시험 식당 둘') == [], '')
+        # 앱에서 말로 등록 건을 열어 저장해도 표시가 바뀌지 않는다(서버 보호 트리거 흉내)
+        pg.evaluate("""async () => { const t = window.__ex.store.state.tx.find(x => x.summary === '시험 말로건'); await window.__ex.store.editTx(t.id, { ...t, memo: undefined, summary: '시험 말로건', amount: 8800 }); }""")
+        pg.wait_for_timeout(300)
+        keep = pg.evaluate("window.__ex.store.state.tx.find(x => x.summary === '시험 말로건').no_receipt")
+        check(f'{w}px 앱에서 수정해도 no_receipt 가 그대로', keep is True, str(keep))
+        pg.wait_for_timeout(3000)
+        shot(pg, f'three_kinds_{w}.png')
         pg.context.close()
     b.close()
 print('전체', '통과' if not fails else '실패 ' + str(fails))

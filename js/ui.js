@@ -150,7 +150,7 @@ export function createUI({ root, store, haptics = true }) {
     const meta = (isRes()
       ? [t.category, t.sub_item && t.sub_item !== t.summary ? t.sub_item : null, t.proof_no ? `증빙 ${t.proof_no}` : null, t.pay_method]
       : [t.meal, t.category !== '식비' ? t.category : null, t.headcount ? `${t.headcount}명` : null]).filter(Boolean).join(' · ');
-    const badges = `${t.source === 'scan' ? ' <span class="badge">영수증 스캔</span>' : ''}${pend.has(t.id) ? ' <span class="badge">올라가지 않음</span>' : ''}`;
+    const badges = `${t.source === 'scan' ? ` <span class="badge">${t.no_receipt ? '사무소 등록' : '영수증 스캔'}</span>` : ''}${pend.has(t.id) ? ' <span class="badge">올라가지 않음</span>' : ''}`;
     return `<button class="row tx-row press" data-act="edit-tx" data-id="${t.id}">
       <div class="r-l"><div class="r-date">${C.fmtMD(t.tx_date)}</div><div class="r-app">${C.weekday(t.tx_date)}요일</div></div>
       <div class="r-m"><div class="r-val">${num(t.amount)}<small>원</small></div><div class="r-sub"><b>${esc(t.summary)}</b></div>${meta || badges ? `<div class="r-sub muted">${esc(meta)}${badges}</div>` : ''}</div></button>`;

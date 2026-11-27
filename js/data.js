@@ -28,7 +28,7 @@ const uuid = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID()
 export { uuid };
 
 const TRACK = ['tx_date', 'settle_date', 'category', 'sub_item', 'meal', 'pay_method', 'proof_no', 'vendor', 'summary', 'amount', 'attendees', 'headcount', 'deleted_at'];
-export const TX_FIELDS = ['id', 'ledger_id', 'tx_date', 'settle_date', 'category', 'sub_item', 'pay_method', 'proof_no', 'vendor', 'meal', 'summary', 'amount', 'attendees', 'headcount', 'source', 'scan_id', 'created_at', 'updated_at', 'deleted_at'];
+export const TX_FIELDS = ['id', 'ledger_id', 'tx_date', 'settle_date', 'category', 'sub_item', 'pay_method', 'proof_no', 'vendor', 'meal', 'summary', 'amount', 'attendees', 'headcount', 'source', 'no_receipt', 'scan_id', 'created_at', 'updated_at', 'deleted_at'];
 
 /* ------------------------------------------------------------------ */
 /* 메모리 가짜 서버 (시험용)                                            */
@@ -197,6 +197,7 @@ export class MemoryServer {
         if (ex) row.ledger_id = ex.ledger_id;
         row.source = ex ? ex.source : (row.source || 'manual');
         row.scan_id = ex ? ex.scan_id : (row.scan_id || null);
+        row.no_receipt = ex ? !!ex.no_receipt : false;   // 서버 보호 트리거와 같다: 앱은 이 칸을 못 정한다(0007)
         row.settle_date = row.settle_date || row.tx_date;
         row.summary = String(row.summary).trim();
         row.attendees = row.attendees ? String(row.attendees).trim() || null : null;
@@ -308,7 +309,7 @@ export class MemoryServer {
       const today = this.tables.ex_tx.filter((t) => t.user_id === uid && t.source === 'scan' && Date.parse(t.created_at) >= dayStart);
       if (today.length + 1 > s.scan_daily_max_count || today.reduce((x, t) => x + t.amount, 0) + body.amount > s.scan_daily_max_amount) return { status: 429, body: { error: 'daily_limit' } };
       const subItem = body.sub_item ? String(body.sub_item).slice(0, 40) : null;
-      const row = { id: uuid(), user_id: uid, ledger_id: led.id, sub_item: subItem, pay_method: led.code === 'research' ? '법인카드' : null, proof_no: null, vendor: null, tx_date: body.date, settle_date: body.date, category, meal: null, summary, amount: body.amount, attendees: null, headcount: null, source: 'scan', scan_id: body.scan_id, created_at: this.iso(), updated_at: this.iso(), deleted_at: null };
+      const row = { id: uuid(), user_id: uid, ledger_id: led.id, sub_item: subItem, pay_method: led.code === 'research' ? '법인카드' : null, proof_no: null, vendor: null, tx_date: body.date, settle_date: body.date, category, meal: null, summary, amount: body.amount, attendees: null, headcount: null, source: 'scan', no_receipt: body.no_receipt === true, scan_id: body.scan_id, created_at: this.iso(), updated_at: this.iso(), deleted_at: null };
       try { this._validateTx(row, null, { user_id: uid }); } catch (e) { return { status: 400, body: { error: e.code, message: e.message } }; }
       this.tables.ex_tx.push(row);
       this._history(null, row, false);
