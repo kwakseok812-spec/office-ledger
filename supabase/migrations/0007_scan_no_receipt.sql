@@ -9,6 +9,8 @@ begin;
 
 alter table public.ex_tx add column if not exists no_receipt boolean not null default false;
 
+-- 주의: 이 트리거 이름(ex_tx_keep_no_receipt)을 바꾸지 말 것. 같은 표의 ex_tx_before 트리거(updated_at 을 now() 로 바꿈)가 먼저 돌고 이 트리거가 나중에 돌아야
+--       「표시만 바뀐 서버측 수정은 updated_at 유지」가 성립한다(같은 시점의 트리거는 이름 순서로 돈다: ex_tx_before < ex_tx_keep_no_receipt).
 create or replace function public.ex_tx_keep_no_receipt() returns trigger
 language plpgsql set search_path = public as $$
 begin
