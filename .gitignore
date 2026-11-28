@@ -17,3 +17,6 @@ android/capacitor-cordova-android-plugins/
 *.apk
 *.keystore
 *.jks
+
+# 시험이 만드는 엑셀 산출물(가짜 자료)
+xlsx_dl/
