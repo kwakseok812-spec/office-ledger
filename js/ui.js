@@ -840,6 +840,13 @@ export function createUI({ root, store, haptics = true }) {
     dlg: (el) => answer(Number(el.dataset.i)),
   };
 
+  // 날짜 칸: PC 크롬은 투명한 날짜 칸의 글자 부분을 눌러도 달력이 열리지 않고(작은 달력 아이콘 자리만 열림) 눈에 보이는 변화가 없다.
+  // 누르면 직접 달력을 연다. 지원하지 않거나 이미 열려 있으면 조용히 넘어간다(O-1180).
+  root.addEventListener('click', (ev) => {
+    const chip = ev.target.closest && ev.target.closest('.chip-date');
+    const inp = chip && chip.querySelector('input[type="date"]');
+    if (inp && typeof inp.showPicker === 'function') { try { inp.showPicker(); } catch { /* 이미 열림 등 */ } }
+  });
   root.addEventListener('click', (ev) => {
     const el = ev.target.closest('[data-act]');
     if (!el || el.disabled) return;
